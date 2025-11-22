@@ -1,5 +1,6 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
+from . import views
 from .views import (
     RegisterView,
     CustomTokenObtainPairView,
@@ -45,4 +46,6 @@ urlpatterns = [
     path('superadmin/users/', SuperAdminUserListView.as_view(), name='superadmin_user_list'),
 
     path('superadmin/stats/', SuperAdminStatsView.as_view(), name='superadmin_stats'),
+
+    path('change-email/', views.change_email, name='change-email'),
 ]

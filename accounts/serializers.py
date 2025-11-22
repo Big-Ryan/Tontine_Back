@@ -95,7 +95,6 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         data = super().validate(attrs)
 
-        # Ajoute les informations de l'utilisateur dans la réponse
         data['user'] = {
             'id': self.user.id,
             'email': self.user.email,

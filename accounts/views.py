@@ -1,5 +1,7 @@
+from django.db import transaction
 from rest_framework import generics, status, permissions
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -272,3 +274,69 @@ def check_permissions(request):
             'can_view_dashboard': request.user.is_authenticated,
         }
     })
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def change_email(request):
+
+    user = request.user
+    current_password = request.data.get('current_password')
+    new_email = request.data.get('new_email')
+
+    if not current_password:
+        return Response(
+            {'message': 'Le mot de passe actuel est requis'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if not new_email:
+        return Response(
+            {'message': 'Le nouvel email est requis'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if not user.check_password(current_password):
+        return Response(
+            {'message': 'Mot de passe actuel incorrect'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if user.email.lower() == new_email.lower():
+        return Response(
+            {'message': 'Le nouvel email doit être différent de l\'email actuel'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    if User.objects.filter(email__iexact=new_email).exists():
+        return Response(
+            {'message': 'Cet email est déjà utilisé par un autre compte'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        with transaction.atomic():
+            old_email = user.email
+            user.email = new_email
+            user.save(update_fields=['email'])
+
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.info(f"Email changed for user {user.id}: {old_email} -> {new_email}")
+
+        return Response(
+            {
+                'message': 'Email modifié avec succès. Veuillez vous reconnecter.',
+                'new_email': new_email
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except Exception as e:
+        return Response(
+            {'message': f'Erreur lors de la modification de l\'email: {str(e)}'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
