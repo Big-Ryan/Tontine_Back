@@ -22,6 +22,23 @@ def api_root(request):
                 'users_list': '/api/auth/admin/users/',
                 'create_user': '/api/auth/admin/users/create/',
                 'user_detail': '/api/auth/admin/users/<id>/',
+            },
+            'superadmin_endpoints': {
+                'all_users': '/api/auth/superadmin/users/',
+                'stats': '/api/auth/superadmin/stats/',
+            },
+            'associations': {
+                'list': '/api/associations/',
+                'create': '/api/associations/',
+                'detail': '/api/associations/<id>/',
+                'update': '/api/associations/<id>/',
+                'delete': '/api/associations/<id>/',
+                'my_associations': '/api/associations/my_associations/',
+                'stats': '/api/associations/stats/',
+                'activate': '/api/associations/<id>/activate/',
+                'deactivate': '/api/associations/<id>/deactivate/',
+                'suspend': '/api/associations/<id>/suspend/',
+                'change_status': '/api/associations/<id>/change_status/',
             }
         }
     })
@@ -33,4 +50,6 @@ urlpatterns = [
     path('api/', api_root, name='api_root'),
 
     path('api/auth/', include('accounts.urls')),
+
+    path('api/', include('associations.urls')),
 ]
