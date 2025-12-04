@@ -114,6 +114,10 @@ class Association(models.Model):
         return bool(self.compte_bancaire)
 
     def can_be_modified_by(self, user):
+
+        if not user or not getattr(user, "is_authenticated", False):
+            return False
+
         return user == self.created_by or user.is_super_admin
 
     def activate(self):

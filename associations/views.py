@@ -30,6 +30,13 @@ class AssociationViewSet(viewsets.ModelViewSet):
     ordering_fields = ['denomination', 'date_creation', 'created_at', 'frais_inscription']
     ordering = ['-created_at']
 
+    def get_permissions(self):
+
+        if self.action in ['list', 'retrieve']:
+            return [IsCreatorOrReadOnly()]
+
+        return [IsAuthenticated(), IsCreatorOrReadOnly()]
+
     def get_serializer_class(self):
 
         if self.action == 'list':
