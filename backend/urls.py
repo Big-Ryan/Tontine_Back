@@ -39,6 +39,43 @@ def api_root(request):
                 'deactivate': '/api/associations/<id>/deactivate/',
                 'suspend': '/api/associations/<id>/suspend/',
                 'change_status': '/api/associations/<id>/change_status/',
+            },
+            'tontines': {
+                'list': '/api/tontines/',
+                'create': '/api/tontines/',
+                'detail': '/api/tontines/<id>/',
+                'update': '/api/tontines/<id>/',
+                'delete': '/api/tontines/<id>/',
+                'my_tontines': '/api/tontines/my_tontines/',
+                'by_association': '/api/tontines/by_association/?association_id=<id>',
+                'stats': '/api/tontines/stats/',
+                'activate': '/api/tontines/<id>/activate/',
+                'deactivate': '/api/tontines/<id>/deactivate/',
+                'block': '/api/tontines/<id>/block/',
+                'unblock': '/api/tontines/<id>/unblock/',
+                'change_status': '/api/tontines/<id>/change_status/',
+            },
+            'candidatures': {
+                'list': '/api/candidatures/',
+                'create': '/api/candidatures/',
+                'detail': '/api/candidatures/<id>/',
+                'mes_candidatures': '/api/candidatures/mes_candidatures/',
+                'by_association': '/api/candidatures/by_association/?association_id=<id>',
+                'stats': '/api/candidatures/stats/',
+                'process': '/api/candidatures/<id>/process/',
+                'accepter': '/api/candidatures/<id>/accepter/',
+                'refuser': '/api/candidatures/<id>/refuser/',
+                'annuler': '/api/candidatures/<id>/annuler/',
+            },
+            'souscriptions': {
+                'list': '/api/souscriptions/',
+                'create': '/api/souscriptions/',
+                'detail': '/api/souscriptions/<id>/',
+                'mes_souscriptions': '/api/souscriptions/mes_souscriptions/',
+                'by_tontine': '/api/souscriptions/by_tontine/?tontine_id=<id>',
+                'activer': '/api/souscriptions/<id>/activer/',
+                'desactiver': '/api/souscriptions/<id>/desactiver/',
+                'stats': '/api/souscriptions/stats/',
             }
         }
     })
@@ -52,4 +89,10 @@ urlpatterns = [
     path('api/auth/', include('accounts.urls')),
 
     path('api/', include('associations.urls')),
+
+    path('api/', include('tontines.urls')),
+
+    path('api/', include('candidatures.urls')),
+
+    path('api/', include('souscriptions.urls')),
 ]

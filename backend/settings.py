@@ -26,6 +26,9 @@ INSTALLED_APPS = [
 
     'accounts',
     'associations',
+    'tontines',
+    'candidatures',
+    'souscriptions',
 ]
 
 MIDDLEWARE = [
