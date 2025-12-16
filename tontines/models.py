@@ -190,10 +190,20 @@ class Tontine(models.Model):
 
     def can_be_modified_by(self, user):
 
-        return (
-                user == self.association.created_by or
-                user.is_super_admin
-        )
+        if not user or not getattr(user, "is_authenticated", False):
+            return False
+
+        if user.is_super_admin:
+            return True
+
+        if user == self.association.created_by:
+            return True
+
+        if hasattr(self.association, 'gestionnaire') and self.association.gestionnaire == user:
+            return True
+
+        return False
+
 
     def activate(self):
 

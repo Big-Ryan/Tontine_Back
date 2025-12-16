@@ -17,7 +17,7 @@ from .serializers import (
 )
 from .permissions import (
     IsCreatorOrReadOnly,
-    IsSuperAdminOnly,
+    IsSuperAdminOnly, CanModifyAssociation,
 )
 
 User = get_user_model()
@@ -34,12 +34,15 @@ class AssociationViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve']:
-            return [IsCreatorOrReadOnly()]
-        elif self.action == 'create':
+            return [IsAuthenticated()]
 
+        if self.action == 'create':
             return [IsAuthenticated(), IsSuperAdminOnly()]
 
-        return [IsAuthenticated(), IsCreatorOrReadOnly()]
+        if self.action in ['activate', 'deactivate', 'suspend', 'change_status']:
+            return [IsAuthenticated(), CanModifyAssociation()]
+
+        return [IsAuthenticated()]
 
     def get_serializer_class(self):
         if self.action == 'list':
@@ -262,7 +265,7 @@ class AssociationViewSet(viewsets.ModelViewSet):
             'membres': serializer.data
         })
 
-    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, CanModifyAssociation])
     def change_status(self, request, pk=None):
         association = self.get_object()
 
@@ -291,7 +294,7 @@ class AssociationViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, CanModifyAssociation])
     def activate(self, request, pk=None):
         association = self.get_object()
 
@@ -311,7 +314,7 @@ class AssociationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK
         )
 
-    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, CanModifyAssociation])
     def deactivate(self, request, pk=None):
         association = self.get_object()
 
@@ -331,7 +334,7 @@ class AssociationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_200_OK
         )
 
-    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, CanModifyAssociation])
     def suspend(self, request, pk=None):
         association = self.get_object()
 

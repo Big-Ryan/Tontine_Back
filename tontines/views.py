@@ -48,13 +48,43 @@ class TontineViewSet(viewsets.ModelViewSet):
         queryset = Tontine.objects.select_related('association', 'created_by').all()
         user = self.request.user
 
+        if user.is_super_admin:
+            association_id = self.request.query_params.get('association_id', None)
+            if association_id:
+                queryset = queryset.filter(association_id=association_id)
+
+            my_tontines = self.request.query_params.get('my_tontines', None)
+            if my_tontines == 'true':
+                queryset = queryset.filter(association__created_by=user)
+
+            return queryset
+
+        if user.is_admin:
+            from django.db.models import Q
+
+            queryset = queryset.filter(
+                Q(association__created_by=user) |
+                Q(association__gestionnaire=user)
+            )
+
+            association_id = self.request.query_params.get('association_id', None)
+            if association_id:
+                queryset = queryset.filter(association_id=association_id)
+
+            return queryset
+
+        if user.is_member:
+            queryset = queryset.filter(association__membres=user)
+
+            association_id = self.request.query_params.get('association_id', None)
+            if association_id:
+                queryset = queryset.filter(association_id=association_id)
+
+            return queryset
+
         association_id = self.request.query_params.get('association_id', None)
         if association_id:
             queryset = queryset.filter(association_id=association_id)
-
-        my_tontines = self.request.query_params.get('my_tontines', None)
-        if my_tontines == 'true' and user.is_admin:
-            queryset = queryset.filter(association__created_by=user)
 
         ongoing = self.request.query_params.get('ongoing', None)
         if ongoing == 'true':
@@ -229,8 +259,13 @@ class TontineViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        from django.db.models import Q
+
         queryset = self.filter_queryset(
-            Tontine.objects.filter(association__created_by=request.user)
+            Tontine.objects.filter(
+                Q(association__created_by=request.user) |
+                Q(association__gestionnaire=request.user)
+            )
         )
 
         page = self.paginate_queryset(queryset)

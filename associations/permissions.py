@@ -84,3 +84,10 @@ class CanViewAllAssociations(permissions.BasePermission):
 
     def has_permission(self, request, view):
         return True
+
+
+class CanModifyAssociation(permissions.BasePermission):
+    message = "Vous n'avez pas les droits pour modifier cette association."
+
+    def has_object_permission(self, request, view, obj):
+        return obj.can_be_modified_by(request.user)
