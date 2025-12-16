@@ -138,10 +138,17 @@ class Candidature(models.Model):
                 'association': 'Cette association n\'accepte plus de candidatures.'
             })
 
-        if self.membre.is_admin and self.association.created_by == self.membre:
-            raise ValidationError({
-                'association': 'Vous ne pouvez pas candidater à votre propre association.'
-            })
+        if self.membre.is_admin:
+
+            if self.association.created_by == self.membre:
+                raise ValidationError({
+                    'association': 'Vous ne pouvez pas candidater à votre propre association.'
+                })
+
+            if hasattr(self.association, 'gestionnaire') and self.association.gestionnaire == self.membre:
+                raise ValidationError({
+                    'association': 'Vous ne pouvez pas candidater à l\'association que vous gérez.'
+                })
 
         if self.association and self.frais_payes != self.association.frais_inscription:
             raise ValidationError({
@@ -163,38 +170,31 @@ class Candidature(models.Model):
                 })
 
     def save(self, *args, **kwargs):
-
         self.full_clean()
         super().save(*args, **kwargs)
 
     @property
     def is_en_attente(self):
-
         return self.statut == 'EN_ATTENTE'
 
     @property
     def is_acceptee(self):
-
         return self.statut == 'ACCEPTEE'
 
     @property
     def is_refusee(self):
-
         return self.statut == 'REFUSEE'
 
     @property
     def is_annulee(self):
-
         return self.statut == 'ANNULEE'
 
     @property
     def can_be_cancelled(self):
-
         return self.statut == 'EN_ATTENTE'
 
     @property
     def can_be_processed(self):
-
         return self.statut == 'EN_ATTENTE'
 
     def can_be_viewed_by(self, user):
@@ -202,17 +202,32 @@ class Candidature(models.Model):
         if user == self.membre:
             return True
 
-        if user == self.association.created_by or user.is_super_admin:
+        if user.is_super_admin:
+            return True
+
+        if user == self.association.created_by:
+            return True
+
+        if hasattr(self.association, 'gestionnaire') and self.association.gestionnaire == user:
             return True
 
         return False
 
     def can_be_processed_by(self, user):
 
-        return (
-                self.can_be_processed and
-                (user == self.association.created_by or user.is_super_admin)
-        )
+        if not self.can_be_processed:
+            return False
+
+        if user.is_super_admin:
+            return True
+
+        if user == self.association.created_by:
+            return True
+
+        if hasattr(self.association, 'gestionnaire') and self.association.gestionnaire == user:
+            return True
+
+        return False
 
     def can_be_cancelled_by(self, user):
 
@@ -230,6 +245,10 @@ class Candidature(models.Model):
             self.commentaire_admin = commentaire
         self.save()
 
+        if self.membre.role == 'MEMBER':
+            self.association.membres.add(self.membre)
+            print(f" Membre {self.membre.get_full_name()} ajouté automatiquement à l'association {self.association.denomination}")
+
     def refuser(self, admin_user, commentaire=None):
 
         if not self.can_be_processed:
@@ -241,6 +260,10 @@ class Candidature(models.Model):
         if commentaire:
             self.commentaire_admin = commentaire
         self.save()
+
+        if self.association.membres.filter(id=self.membre.id).exists():
+            self.association.membres.remove(self.membre)
+            print(f"⚠️ Membre {self.membre.get_full_name()} retiré de l'association {self.association.denomination}")
 
     def annuler(self):
 

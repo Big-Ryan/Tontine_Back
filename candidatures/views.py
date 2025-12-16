@@ -24,7 +24,6 @@ from .permissions import (
 
 
 class CandidatureViewSet(viewsets.ModelViewSet):
-
     queryset = Candidature.objects.select_related('membre', 'association', 'traite_par').all()
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -34,7 +33,6 @@ class CandidatureViewSet(viewsets.ModelViewSet):
     ordering = ['-date_candidature']
 
     def get_serializer_class(self):
-
         if self.action == 'list':
             return CandidatureListSerializer
         elif self.action == 'create':
@@ -48,13 +46,20 @@ class CandidatureViewSet(viewsets.ModelViewSet):
         user = self.request.user
 
         if user.is_super_admin:
+
             queryset = Candidature.objects.all()
+
         elif user.is_admin:
 
-            queryset = Candidature.objects.filter(association__created_by=user)
+            queryset = Candidature.objects.filter(
+                Q(association__created_by=user) |
+                Q(association__gestionnaire=user)
+            )
+
         elif user.is_member:
 
             queryset = Candidature.objects.filter(membre=user)
+
         else:
             queryset = Candidature.objects.none()
 
@@ -65,7 +70,6 @@ class CandidatureViewSet(viewsets.ModelViewSet):
         return queryset.select_related('membre', 'association', 'traite_par')
 
     def get_permissions(self):
-
         if self.action == 'create':
             return [IsAuthenticated(), IsMemberOrReadOnly()]
         elif self.action in ['retrieve', 'list']:
@@ -80,7 +84,6 @@ class CandidatureViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_serializer_context(self):
-
         context = super().get_serializer_context()
         context['request'] = self.request
         return context
@@ -133,7 +136,7 @@ class CandidatureViewSet(viewsets.ModelViewSet):
             try:
                 if action == 'ACCEPTER':
                     candidature.accepter(request.user, commentaire)
-                    message = "Candidature acceptée avec succès"
+                    message = f"Candidature acceptée avec succès. {candidature.membre.get_full_name()} a été ajouté automatiquement aux membres."
                 else:
                     candidature.refuser(request.user, commentaire)
                     message = "Candidature refusée"
@@ -160,7 +163,7 @@ class CandidatureViewSet(viewsets.ModelViewSet):
 
         if not candidature.can_be_processed_by(request.user):
             return Response(
-                {"detail": "Seul l'admin de l'association peut accepter cette candidature."},
+                {"detail": "Seul l'admin de l'association (créateur ou gestionnaire) peut accepter cette candidature."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -170,7 +173,7 @@ class CandidatureViewSet(viewsets.ModelViewSet):
             candidature.accepter(request.user, commentaire)
             return Response(
                 {
-                    "detail": "Candidature acceptée avec succès",
+                    "detail": f"Candidature acceptée avec succès. {candidature.membre.get_full_name()} a été ajouté automatiquement aux membres de l'association.",
                     "candidature": CandidatureDetailSerializer(candidature, context={'request': request}).data
                 },
                 status=status.HTTP_200_OK
@@ -188,7 +191,7 @@ class CandidatureViewSet(viewsets.ModelViewSet):
 
         if not candidature.can_be_processed_by(request.user):
             return Response(
-                {"detail": "Seul l'admin de l'association peut refuser cette candidature."},
+                {"detail": "Seul l'admin de l'association (créateur ou gestionnaire) peut refuser cette candidature."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
@@ -275,7 +278,13 @@ class CandidatureViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        if not (request.user.is_super_admin or association.created_by == request.user):
+        can_view = (
+                request.user.is_super_admin or
+                association.created_by == request.user or
+                (hasattr(association, 'gestionnaire') and association.gestionnaire == request.user)
+        )
+
+        if not can_view:
             return Response(
                 {"detail": "Vous ne pouvez voir que les candidatures de vos propres associations."},
                 status=status.HTTP_403_FORBIDDEN
@@ -300,25 +309,44 @@ class CandidatureViewSet(viewsets.ModelViewSet):
         association_id = request.query_params.get('association_id')
 
         if association_id:
+
             try:
                 association = Association.objects.get(id=association_id)
-                if not (user.is_super_admin or association.created_by == user):
+
+                can_view = (
+                        user.is_super_admin or
+                        association.created_by == user or
+                        (hasattr(association, 'gestionnaire') and association.gestionnaire == user)
+                )
+
+                if not can_view:
                     return Response(
                         {"detail": "Vous ne pouvez voir que les stats de vos associations."},
                         status=status.HTTP_403_FORBIDDEN
                     )
+
                 queryset = Candidature.objects.filter(association=association)
             except Association.DoesNotExist:
                 return Response(
                     {"detail": "Association non trouvée."},
                     status=status.HTTP_404_NOT_FOUND
                 )
+
         elif user.is_super_admin:
+
             queryset = Candidature.objects.all()
+
         elif user.is_admin:
-            queryset = Candidature.objects.filter(association__created_by=user)
+
+            queryset = Candidature.objects.filter(
+                Q(association__created_by=user) |
+                Q(association__gestionnaire=user)
+            )
+
         elif user.is_member:
+
             queryset = Candidature.objects.filter(membre=user)
+
         else:
             queryset = Candidature.objects.none()
 

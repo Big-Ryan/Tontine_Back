@@ -39,6 +39,12 @@ def api_root(request):
                 'deactivate': '/api/associations/<id>/deactivate/',
                 'suspend': '/api/associations/<id>/suspend/',
                 'change_status': '/api/associations/<id>/change_status/',
+                'assign_gestionaire': '/api/associations/<id>/assign_gestionnaire/',
+                'remove_gestionaire': '/api/associations/<id>/remove_gestionnaire/',
+                'list_members': '/api/associations/<id>/members/',
+                'members_stats': '/api/associations/<id>/members/stats/',
+                'add_member': '/api/associations/<id>/add_member/',
+                'remove_member': '/api/associations/<id>/remove_member/',
             },
             'tontines': {
                 'list': '/api/tontines/',

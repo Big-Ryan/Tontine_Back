@@ -1,7 +1,5 @@
 from rest_framework import serializers
-from django.utils import timezone
 from .models import Candidature
-from associations.models import Association
 from associations.serializers import AssociationListSerializer
 from accounts.serializers import UserSerializer
 
@@ -94,7 +92,6 @@ class CandidatureDetailSerializer(serializers.ModelSerializer):
 
 class CandidatureCreateSerializer(serializers.ModelSerializer):
 
-
     class Meta:
         model = Candidature
         fields = [
@@ -121,10 +118,15 @@ class CandidatureCreateSerializer(serializers.ModelSerializer):
                 "Vous avez déjà une candidature en cours pour cette association."
             )
 
-        if request.user.is_admin and value.created_by == request.user:
-            raise serializers.ValidationError(
-                "Vous ne pouvez pas candidater à votre propre association."
-            )
+        if request.user.is_admin:
+            if value.created_by == request.user:
+                raise serializers.ValidationError(
+                    "Vous ne pouvez pas candidater à votre propre association."
+                )
+            if hasattr(value, 'gestionnaire') and value.gestionnaire == request.user:
+                raise serializers.ValidationError(
+                    "Vous ne pouvez pas candidater à l'association que vous gérez."
+                )
 
         return value
 
@@ -172,6 +174,7 @@ class CandidatureCreateSerializer(serializers.ModelSerializer):
 
 class CandidatureProcessSerializer(serializers.Serializer):
 
+
     action = serializers.ChoiceField(choices=['ACCEPTER', 'REFUSER'], required=True)
     commentaire_admin = serializers.CharField(required=False, allow_blank=True)
 
@@ -187,13 +190,14 @@ class CandidatureProcessSerializer(serializers.Serializer):
 
         if not instance.can_be_processed_by(request.user):
             raise serializers.ValidationError(
-                "Seul l'admin de l'association peut traiter cette candidature."
+                "Seul l'admin de l'association (créateur ou gestionnaire) peut traiter cette candidature."
             )
 
         return attrs
 
 
 class CandidatureStatsSerializer(serializers.Serializer):
+
 
     total_candidatures = serializers.IntegerField()
     en_attente = serializers.IntegerField()
