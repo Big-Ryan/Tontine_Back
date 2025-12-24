@@ -6,7 +6,6 @@ from django.db.models import Sum
 
 from .models import Tontine
 from souscriptions.models import Souscription
-from candidatures.models import Candidature
 from accounts.serializers import UserSerializer
 
 

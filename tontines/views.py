@@ -2,7 +2,7 @@ from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Q, Count
+from django.db.models import Q
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 
@@ -19,13 +19,13 @@ from .serializers import (
 from .permissions import (
     IsAssociationCreatorOrReadOnly,
     CanCreateTontineInAssociation,
-    IsSuperAdminOrAssociationCreator,
+    IsSuperAdminOrAssociationCreatorOrGestionnaire,
 )
 
 
 class TontineViewSet(viewsets.ModelViewSet):
 
-    queryset = Tontine.objects.select_related('association', 'created_by').all()
+    queryset = Tontine.objects.select_related('association', 'created_by').prefetch_related('membres').all()
     permission_classes = [IsAuthenticated, IsAssociationCreatorOrReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['association', 'periodicite', 'est_active', 'est_bloquee', 'created_by']
@@ -34,7 +34,6 @@ class TontineViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
 
     def get_serializer_class(self):
-
         if self.action == 'list':
             return TontineListSerializer
         elif self.action == 'create':
@@ -45,7 +44,7 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
 
-        queryset = Tontine.objects.select_related('association', 'created_by').all()
+        queryset = Tontine.objects.select_related('association', 'created_by').prefetch_related('membres').all()
         user = self.request.user
 
         if user.is_super_admin:
@@ -55,13 +54,14 @@ class TontineViewSet(viewsets.ModelViewSet):
 
             my_tontines = self.request.query_params.get('my_tontines', None)
             if my_tontines == 'true':
-                queryset = queryset.filter(association__created_by=user)
+                queryset = queryset.filter(
+                    Q(association__created_by=user) |
+                    Q(association__gestionnaire=user)
+                )
 
             return queryset
 
         if user.is_admin:
-            from django.db.models import Q
-
             queryset = queryset.filter(
                 Q(association__created_by=user) |
                 Q(association__gestionnaire=user)
@@ -74,6 +74,7 @@ class TontineViewSet(viewsets.ModelViewSet):
             return queryset
 
         if user.is_member:
+
             queryset = queryset.filter(association__membres=user)
 
             association_id = self.request.query_params.get('association_id', None)
@@ -104,26 +105,22 @@ class TontineViewSet(viewsets.ModelViewSet):
         return queryset
 
     def get_serializer_context(self):
-
         context = super().get_serializer_context()
         context['request'] = self.request
         return context
 
     def get_permissions(self):
-
         if self.action == 'create':
             return [IsAuthenticated(), CanCreateTontineInAssociation()]
         elif self.action in ['update', 'partial_update', 'destroy', 'activate', 'deactivate', 'block', 'unblock',
                              'change_status']:
-            return [IsAuthenticated(), IsSuperAdminOrAssociationCreator()]
+            return [IsAuthenticated(), IsSuperAdminOrAssociationCreatorOrGestionnaire()]
         return super().get_permissions()
 
     def perform_create(self, serializer):
-
         serializer.save(created_by=self.request.user)
 
     def destroy(self, request, *args, **kwargs):
-
         instance = self.get_object()
 
         if not instance.can_be_modified_by(request.user):
@@ -140,7 +137,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def activate(self, request, pk=None):
-
         tontine = self.get_object()
 
         if not tontine.can_be_modified_by(request.user):
@@ -161,7 +157,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def deactivate(self, request, pk=None):
-
         tontine = self.get_object()
 
         if not tontine.can_be_modified_by(request.user):
@@ -182,7 +177,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def block(self, request, pk=None):
-
         tontine = self.get_object()
 
         if not tontine.can_be_modified_by(request.user):
@@ -203,7 +197,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def unblock(self, request, pk=None):
-
         tontine = self.get_object()
 
         if not tontine.can_be_modified_by(request.user):
@@ -224,7 +217,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def change_status(self, request, pk=None):
-
         tontine = self.get_object()
 
         serializer = TontineStatusSerializer(
@@ -250,16 +242,147 @@ class TontineViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated])
+    def members(self, request, pk=None):
+
+        tontine = self.get_object()
+
+        can_view = (
+            request.user.is_super_admin or
+            tontine.can_be_modified_by(request.user) or
+            tontine.membres.filter(id=request.user.id).exists()
+        )
+
+        if not can_view:
+            return Response(
+                {"detail": "Vous n'avez pas accès à la liste des membres de cette tontine."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        membres = tontine.membres.all()
+
+        from accounts.serializers import UserSerializer
+        serializer = UserSerializer(membres, many=True)
+
+        response_data = {
+            'tontine': {
+                'id': tontine.id,
+                'denomination': tontine.denomination,
+                'montant_cotisation': str(tontine.montant_cotisation)
+            },
+            'total_membres': membres.count(),
+            'membres': serializer.data
+        }
+
+        return Response(response_data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def add_member(self, request, pk=None):
+
+        tontine = self.get_object()
+
+        if not tontine.can_manage_members(request.user):
+            return Response(
+                {"detail": "Vous n'avez pas les droits pour gérer les membres de cette tontine."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        membre_id = request.data.get('membre_id')
+        if not membre_id:
+            return Response(
+                {"detail": "Le paramètre 'membre_id' est requis."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            membre = User.objects.get(id=membre_id)
+
+            if membre.role != 'MEMBER':
+                return Response(
+                    {"detail": "Seuls les membres peuvent être ajoutés à une tontine."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            tontine.add_member(membre)
+
+            return Response(
+                {
+                    "detail": f"Membre {membre.get_full_name()} ajouté avec succès.",
+                    "total_membres": tontine.membres.count()
+                },
+                status=status.HTTP_200_OK
+            )
+
+        except User.DoesNotExist:
+            return Response(
+                {"detail": "Membre introuvable."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            return Response(
+                {"detail": str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated])
+    def remove_member(self, request, pk=None):
+
+        tontine = self.get_object()
+
+        if not tontine.can_manage_members(request.user):
+            return Response(
+                {"detail": "Vous n'avez pas les droits pour gérer les membres de cette tontine."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        membre_id = request.data.get('membre_id')
+        if not membre_id:
+            return Response(
+                {"detail": "Le paramètre 'membre_id' est requis."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            from django.contrib.auth import get_user_model
+            User = get_user_model()
+            membre = User.objects.get(id=membre_id)
+
+            if not tontine.membres.filter(id=membre.id).exists():
+                return Response(
+                    {"detail": "Ce membre ne fait pas partie de cette tontine."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            tontine.remove_member(membre)
+
+            return Response(
+                {
+                    "detail": f"Membre {membre.get_full_name()} retiré avec succès.",
+                    "total_membres": tontine.membres.count()
+                },
+                status=status.HTTP_200_OK
+            )
+
+        except User.DoesNotExist:
+            return Response(
+                {"detail": "Membre introuvable."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            return Response(
+                {"detail": str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
     @action(detail=False, methods=['get'])
     def my_tontines(self, request):
-
         if not request.user.is_admin:
             return Response(
                 {"detail": "Seuls les administrateurs peuvent avoir des tontines."},
                 status=status.HTTP_403_FORBIDDEN
             )
-
-        from django.db.models import Q
 
         queryset = self.filter_queryset(
             Tontine.objects.filter(
@@ -278,7 +401,6 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def by_association(self, request):
-
         association_id = request.query_params.get('association_id')
 
         if not association_id:
@@ -309,14 +431,16 @@ class TontineViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
-
         user = request.user
         association_id = request.query_params.get('association_id')
 
         if association_id:
             queryset = Tontine.objects.filter(association_id=association_id)
         elif user.is_admin and not user.is_super_admin:
-            queryset = Tontine.objects.filter(association__created_by=user)
+            queryset = Tontine.objects.filter(
+                Q(association__created_by=user) |
+                Q(association__gestionnaire=user)
+            )
         else:
             queryset = Tontine.objects.all()
 

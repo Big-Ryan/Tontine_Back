@@ -1,7 +1,5 @@
 from rest_framework import serializers
-from django.utils import timezone
 from .models import Souscription
-from tontines.models import Tontine
 from candidatures.models import Candidature
 from tontines.serializers import TontineListSerializer
 from accounts.serializers import UserSerializer

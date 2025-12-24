@@ -60,6 +60,9 @@ def api_root(request):
                 'block': '/api/tontines/<id>/block/',
                 'unblock': '/api/tontines/<id>/unblock/',
                 'change_status': '/api/tontines/<id>/change_status/',
+                'list_of_members': '/api/tontines/<id>/members/',
+                'add_member': '/api/tontines/<id>/add_member/',
+                'remove_member': '/api/tontines/<id>/remove_member/',
             },
             'candidatures': {
                 'list': '/api/candidatures/',
@@ -101,4 +104,11 @@ urlpatterns = [
     path('api/', include('candidatures.urls')),
 
     path('api/', include('souscriptions.urls')),
+
+    path('api/', include('sanctions.urls')),
+
+    path('api/', include('beneficiaires.urls')),
+
+    path('api/', include('cotisations.urls')),
+
 ]

@@ -3,15 +3,12 @@ from django.contrib.auth import get_user_model
 from django.core.validators import MinValueValidator
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from associations.models import Association
 from tontines.models import Tontine
-from candidatures.models import Candidature
 
 User = get_user_model()
 
 
 class Souscription(models.Model):
-
 
     membre = models.ForeignKey(
         User,
@@ -68,8 +65,7 @@ class Souscription(models.Model):
         verbose_name = "Souscription"
         verbose_name_plural = "Souscriptions"
         ordering = ['-date_souscription']
-        unique_together = [
-            ['membre', 'tontine', 'nom_souscription']]
+        unique_together = [['membre', 'tontine', 'nom_souscription']]
         indexes = [
             models.Index(fields=['membre']),
             models.Index(fields=['tontine']),
@@ -83,20 +79,19 @@ class Souscription(models.Model):
     def clean(self):
 
         if self.membre and self.tontine:
-            association = self.tontine.association
-
-            try:
-                candidature = Candidature.objects.get(
-                    membre=self.membre,
-                    association=association,
-                    statut='ACCEPTEE'
-                )
-            except Candidature.DoesNotExist:
+            if not self.tontine.association.membres.filter(id=self.membre.id).exists():
                 raise ValidationError({
-                    'tontine': f'Vous devez d\'abord avoir une candidature acceptée pour l\'association "{association.denomination}".'
+                    'tontine': f'Vous devez d\'abord faire partie de l\'association "{self.tontine.association.denomination}".'
                 })
 
         if self.tontine:
+            today = timezone.now().date()
+
+            if today >= self.tontine.date_debut:
+                raise ValidationError({
+                    'tontine': f'La tontine a déjà démarré le {self.tontine.date_debut}. Les souscriptions sont fermées.'
+                })
+
             if not self.tontine.est_active:
                 raise ValidationError({
                     'tontine': 'Cette tontine n\'est pas active.'
@@ -128,18 +123,23 @@ class Souscription(models.Model):
                 })
 
     def save(self, *args, **kwargs):
-
         self.full_clean()
+
+        is_new = self.pk is None
+
         super().save(*args, **kwargs)
+
+        if is_new and self.tontine:
+
+            if not self.tontine.membres.filter(id=self.membre.id).exists():
+                self.tontine.membres.add(self.membre)
 
     @property
     def association(self):
-
         return self.tontine.association
 
     @property
     def total_cotisation_par_periode(self):
-
         return self.nombre_parts * self.tontine.montant_cotisation
 
     def can_be_viewed_by(self, user):
@@ -147,7 +147,13 @@ class Souscription(models.Model):
         if user == self.membre:
             return True
 
-        if user == self.tontine.association.created_by or user.is_super_admin:
+        if user.is_super_admin:
+            return True
+
+        if user == self.tontine.association.created_by:
+            return True
+
+        if hasattr(self.tontine.association, 'gestionnaire') and user == self.tontine.association.gestionnaire:
             return True
 
         return False
@@ -163,11 +169,9 @@ class Souscription(models.Model):
         return False
 
     def activer(self):
-
         self.est_actif = True
         self.save()
 
     def desactiver(self):
-
         self.est_actif = False
         self.save()

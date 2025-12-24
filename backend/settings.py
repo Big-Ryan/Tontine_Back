@@ -29,6 +29,9 @@ INSTALLED_APPS = [
     'tontines',
     'candidatures',
     'souscriptions',
+    'sanctions',
+    'beneficiaires',
+    'cotisations',
 ]
 
 MIDDLEWARE = [

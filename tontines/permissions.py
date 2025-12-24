@@ -38,18 +38,22 @@ class CanCreateTontineInAssociation(permissions.BasePermission):
             try:
                 association = Association.objects.get(id=association_id)
 
-                return (
-                    association.created_by == request.user or
-                    (hasattr(association, 'gestionnaire') and association.gestionnaire == request.user) or
-                    request.user.is_super_admin
+                is_creator = association.created_by == request.user
+                is_gestionnaire = (
+                    hasattr(association, 'gestionnaire') and 
+                    association.gestionnaire == request.user
                 )
+                is_superadmin = request.user.is_super_admin
+
+                return is_creator or is_gestionnaire or is_superadmin
+
             except Association.DoesNotExist:
                 return False
 
         return True
 
 
-class IsSuperAdminOrAssociationCreator(permissions.BasePermission):
+class IsSuperAdminOrAssociationCreatorOrGestionnaire(permissions.BasePermission):
 
     message = "Seul le créateur, le gestionnaire de l'association ou le Super Administrateur peut effectuer cette action."
 
@@ -71,3 +75,21 @@ class CanViewAllTontines(permissions.BasePermission):
 
     def has_permission(self, request, view):
         return request.user and request.user.is_authenticated
+
+
+class CanManageTontineMembers(permissions.BasePermission):
+
+    message = "Seul le créateur ou le gestionnaire de l'association peut gérer les membres de la tontine."
+
+    def has_object_permission(self, request, view, obj):
+
+        if request.user.is_super_admin:
+            return True
+
+        if obj.association.created_by == request.user:
+            return True
+
+        if hasattr(obj.association, 'gestionnaire') and obj.association.gestionnaire == request.user:
+            return True
+
+        return False

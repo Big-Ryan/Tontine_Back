@@ -35,6 +35,15 @@ class Tontine(models.Model):
         help_text="Nom de la tontine"
     )
 
+    membres = models.ManyToManyField(
+        User,
+        related_name='tontines_membre',
+        blank=True,
+        verbose_name="Membres de la tontine",
+        help_text="Membres participant à cette tontine",
+        limit_choices_to={'role': 'MEMBER'}
+    )
+
     periodicite = models.CharField(
         max_length=20,
         choices=PERIODICITE_CHOICES,
@@ -82,7 +91,7 @@ class Tontine(models.Model):
         null=True,
         blank=True,
         verbose_name="Sanction bénéficiée (FCFA)",
-        help_text="Montant de la sanction pour bénéficiaire en retard"
+        help_text="Montant de la sanction pour bénéficiaire en retard (généralement le double)"
     )
 
     est_active = models.BooleanField(
@@ -102,7 +111,7 @@ class Tontine(models.Model):
         on_delete=models.CASCADE,
         related_name='tontines_created',
         verbose_name="Créé par",
-        help_text="Administrateur ayant créé cette tontine (doit être le créateur de l'association)"
+        help_text="Administrateur ayant créé cette tontine"
     )
 
     created_at = models.DateTimeField(
@@ -125,13 +134,13 @@ class Tontine(models.Model):
             models.Index(fields=['association']),
             models.Index(fields=['est_active']),
             models.Index(fields=['created_by']),
+            models.Index(fields=['date_debut']),
         ]
 
     def __str__(self):
         return f"{self.denomination} - {self.association.denomination}"
 
     def clean(self):
-
         if self.date_debut and self.date_fin and self.date_debut >= self.date_fin:
             raise ValidationError({
                 'date_fin': 'La date de fin doit être postérieure à la date de début.'
@@ -147,20 +156,12 @@ class Tontine(models.Model):
                     'date_butoir': 'La date butoir ne peut pas être postérieure à la date de fin.'
                 })
 
-        if self.association and self.created_by:
-            if self.association.created_by != self.created_by and not self.created_by.is_super_admin:
-                raise ValidationError({
-                    'created_by': 'Seul le créateur de l\'association peut créer des tontines pour celle-ci.'
-                })
-
     def save(self, *args, **kwargs):
-
         self.full_clean()
         super().save(*args, **kwargs)
 
     @property
     def is_active(self):
-
         return self.est_active and not self.est_bloquee
 
     @property
@@ -176,8 +177,19 @@ class Tontine(models.Model):
         return today > self.date_fin
 
     @property
-    def days_remaining(self):
+    def has_started(self):
 
+        today = timezone.now().date()
+        return today >= self.date_debut
+
+    @property
+    def can_subscribe(self):
+
+        today = timezone.now().date()
+        return today < self.date_debut and self.est_active and not self.est_bloquee
+
+    @property
+    def days_remaining(self):
         if self.is_finished:
             return 0
         today = timezone.now().date()
@@ -185,8 +197,12 @@ class Tontine(models.Model):
 
     @property
     def has_sanctions(self):
-
         return bool(self.sanction_non_beneficiee or self.sanction_beneficiee)
+
+    @property
+    def total_membres(self):
+
+        return self.membres.count()
 
     def can_be_modified_by(self, user):
 
@@ -204,24 +220,42 @@ class Tontine(models.Model):
 
         return False
 
+    def can_manage_members(self, user):
+
+        return self.can_be_modified_by(user)
+
+    def add_member(self, user):
+
+        if user.role != 'MEMBER':
+            raise ValidationError("Seuls les membres peuvent rejoindre une tontine.")
+
+        if not self.association.membres.filter(id=user.id).exists():
+            raise ValidationError("Le membre doit d'abord faire partie de l'association.")
+
+        if not self.can_subscribe:
+            raise ValidationError("La tontine a déjà démarré, les souscriptions sont fermées.")
+
+        self.membres.add(user)
+        return True
+
+    def remove_member(self, user):
+
+        self.membres.remove(user)
+        return True
 
     def activate(self):
-
         self.est_active = True
         self.est_bloquee = False
         self.save()
 
     def deactivate(self):
-
         self.est_active = False
         self.save()
 
     def block(self):
-
         self.est_bloquee = True
         self.save()
 
     def unblock(self):
-
         self.est_bloquee = False
         self.save()

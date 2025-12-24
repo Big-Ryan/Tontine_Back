@@ -2,7 +2,7 @@ from rest_framework import viewsets, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Q, Count, Sum
+from django.db.models import Q, Sum
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import Souscription
@@ -18,9 +18,7 @@ from .serializers import (
 )
 from .permissions import (
     IsMemberWithAcceptedCandidature,
-    CanViewSouscription,
     CanModifySouscription,
-    IsOwnerOrAssociationAdmin,
 )
 
 
@@ -45,27 +43,28 @@ class SouscriptionViewSet(viewsets.ModelViewSet):
         return SouscriptionDetailSerializer
 
     def get_queryset(self):
-
         user = self.request.user
 
         if user.is_super_admin:
             queryset = Souscription.objects.all()
+
         elif user.is_admin:
+            queryset = Souscription.objects.filter(
+                Q(tontine__association__created_by=user) |
+                Q(tontine__association__gestionnaire=user)
+            )
 
-            queryset = Souscription.objects.filter(tontine__association__created_by=user)
         elif user.is_member:
-
             queryset = Souscription.objects.filter(membre=user)
+
         else:
             queryset = Souscription.objects.none()
 
-
-        tontine_id = self.request.query_params.get('tontine_id', None)
+        tontine_id = self.request.query_params.get('tontine_id')
         if tontine_id:
             queryset = queryset.filter(tontine_id=tontine_id)
 
-
-        association_id = self.request.query_params.get('association_id', None)
+        association_id = self.request.query_params.get('association_id')
         if association_id:
             queryset = queryset.filter(tontine__association_id=association_id)
 

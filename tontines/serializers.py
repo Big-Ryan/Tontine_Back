@@ -1,7 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Tontine
-from associations.models import Association
 from associations.serializers import AssociationListSerializer
 
 
@@ -12,8 +11,11 @@ class TontineListSerializer(serializers.ModelSerializer):
     periodicite_display = serializers.CharField(source='get_periodicite_display', read_only=True)
     is_ongoing = serializers.BooleanField(read_only=True)
     is_finished = serializers.BooleanField(read_only=True)
+    has_started = serializers.BooleanField(read_only=True)
+    can_subscribe = serializers.BooleanField(read_only=True)
     days_remaining = serializers.IntegerField(read_only=True)
     can_modify = serializers.SerializerMethodField()
+    total_membres = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Tontine
@@ -34,16 +36,17 @@ class TontineListSerializer(serializers.ModelSerializer):
             'created_at',
             'is_ongoing',
             'is_finished',
+            'has_started',
+            'can_subscribe',
             'days_remaining',
-            'can_modify'
+            'can_modify',
+            'total_membres',
         ]
 
     def get_created_by_name(self, obj):
-
         return obj.created_by.get_full_name() if obj.created_by else "Inconnu"
 
     def get_can_modify(self, obj):
-
         request = self.context.get('request')
         if request and request.user and request.user.is_authenticated:
             return obj.can_be_modified_by(request.user)
@@ -58,9 +61,12 @@ class TontineDetailSerializer(serializers.ModelSerializer):
     periodicite_display = serializers.CharField(source='get_periodicite_display', read_only=True)
     is_ongoing = serializers.BooleanField(read_only=True)
     is_finished = serializers.BooleanField(read_only=True)
+    has_started = serializers.BooleanField(read_only=True)
+    can_subscribe = serializers.BooleanField(read_only=True)
     days_remaining = serializers.IntegerField(read_only=True)
     has_sanctions = serializers.BooleanField(read_only=True)
     can_modify = serializers.SerializerMethodField()
+    total_membres = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Tontine
@@ -86,9 +92,12 @@ class TontineDetailSerializer(serializers.ModelSerializer):
             'updated_at',
             'is_ongoing',
             'is_finished',
+            'has_started',  # ✨ NOUVEAU
+            'can_subscribe',  # ✨ NOUVEAU
             'days_remaining',
             'has_sanctions',
-            'can_modify'
+            'can_modify',
+            'total_membres',  # ✨ NOUVEAU
         ]
         read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
 
@@ -107,7 +116,6 @@ class TontineDetailSerializer(serializers.ModelSerializer):
 
 class TontineCreateSerializer(serializers.ModelSerializer):
 
-
     class Meta:
         model = Tontine
         fields = [
@@ -125,7 +133,6 @@ class TontineCreateSerializer(serializers.ModelSerializer):
         ]
 
     def validate_montant_cotisation(self, value):
-
         if value <= 0:
             raise serializers.ValidationError(
                 "Le montant de cotisation doit être supérieur à 0."
@@ -133,7 +140,6 @@ class TontineCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_association(self, value):
-
         request = self.context.get('request')
 
         if not value.is_active:
@@ -141,15 +147,20 @@ class TontineCreateSerializer(serializers.ModelSerializer):
                 "Vous ne pouvez pas créer une tontine pour une association inactive."
             )
 
-        if value.created_by != request.user and not request.user.is_super_admin:
+        is_authorized = (
+            value.created_by == request.user or
+            (hasattr(value, 'gestionnaire') and value.gestionnaire == request.user) or
+            request.user.is_super_admin
+        )
+
+        if not is_authorized:
             raise serializers.ValidationError(
-                "Vous ne pouvez créer des tontines que pour vos propres associations."
+                "Vous ne pouvez créer des tontines que pour les associations que vous créez ou gérez."
             )
 
         return value
 
     def validate_denomination(self, value):
-
         association_id = self.initial_data.get('association')
         if association_id:
             if Tontine.objects.filter(
@@ -162,7 +173,6 @@ class TontineCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_date_debut(self, value):
-
         min_date = timezone.now().date() - timezone.timedelta(days=30)
         if value < min_date:
             raise serializers.ValidationError(
@@ -171,7 +181,6 @@ class TontineCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_date_fin(self, value):
-
         if value <= timezone.now().date():
             raise serializers.ValidationError(
                 "La date de fin doit être dans le futur."
@@ -179,7 +188,6 @@ class TontineCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-
         date_debut = attrs.get('date_debut')
         date_fin = attrs.get('date_fin')
         date_butoir = attrs.get('date_butoir')
@@ -213,17 +221,18 @@ class TontineCreateSerializer(serializers.ModelSerializer):
                 'sanction_beneficiee': 'La sanction ne peut pas être négative.'
             })
 
+        if sanction_non_beneficiee and not sanction_beneficiee:
+            attrs['sanction_beneficiee'] = sanction_non_beneficiee * 2
+
         return attrs
 
     def create(self, validated_data):
-
         request = self.context.get('request')
         validated_data['created_by'] = request.user
         return super().create(validated_data)
 
 
 class TontineUpdateSerializer(serializers.ModelSerializer):
-
 
     class Meta:
         model = Tontine
@@ -241,7 +250,6 @@ class TontineUpdateSerializer(serializers.ModelSerializer):
         ]
 
     def validate_denomination(self, value):
-
         instance = self.instance
         if Tontine.objects.filter(
                 association=instance.association,
@@ -253,7 +261,6 @@ class TontineUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-
         request = self.context.get('request')
         instance = self.instance
 
@@ -290,7 +297,6 @@ class TontineStatusSerializer(serializers.Serializer):
     est_bloquee = serializers.BooleanField(required=False)
 
     def validate(self, attrs):
-
         request = self.context.get('request')
         instance = self.context.get('instance')
 
@@ -314,3 +320,9 @@ class TontineStatsSerializer(serializers.Serializer):
     tontines_bloquees = serializers.IntegerField()
     tontines_en_cours = serializers.IntegerField()
     tontines_terminees = serializers.IntegerField()
+
+
+class TontineMembersResponseSerializer(serializers.Serializer):
+    tontine = serializers.DictField()
+    total_membres = serializers.IntegerField()
+    membres = serializers.ListField()
