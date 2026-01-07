@@ -32,6 +32,10 @@ INSTALLED_APPS = [
     'sanctions',
     'beneficiaires',
     'cotisations',
+    'paiements',
+    'assurances',
+    'epargnes',
+    'requetes',
 ]
 
 MIDDLEWARE = [

@@ -111,4 +111,12 @@ urlpatterns = [
 
     path('api/', include('cotisations.urls')),
 
+    path('api/', include('paiements.urls')),
+
+    path('api/', include('assurances.urls')),
+
+    path('api/', include('epargnes.urls')),
+
+    path('api/', include('requetes.urls')),
+
 ]
